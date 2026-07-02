@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TIME_BREACH // duration calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#040605;
+    --panel:#070c09;
+    --panel-2:#0b120d;
+    --border:#123322;
+    --green:#00ff66;
+    --green-dim:#0a3d1f;
+    --green-pale:#bdf5d1;
+    --cyan:#00e5ff;
+    --red:#ff2b4d;
+    --muted:#5c8a6c;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--green-pale);
+    font-family:'Share Tech Mono', monospace;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  canvas#rain{
+    position:fixed; inset:0; width:100%; height:100%;
+    opacity:0.16; z-index:0; pointer-events:none;
+  }
+
+  .scanlines{
+    position:fixed; inset:0; z-index:2; pointer-events:none;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,0) 0px,
+      rgba(0,0,0,0) 1px,
+      rgba(0,0,0,0.35) 2px,
+      rgba(0,0,0,0.35) 3px
+    );
+    mix-blend-mode:multiply;
+    opacity:.5;
+  }
+  .vignette{
+    position:fixed; inset:0; z-index:2; pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.7) 100%);
+  }
+
+  .terminal{
+    position:relative;
+    z-index:3;
+    width:100%;
+    max-width:560px;
+    background:linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--border);
+    border-radius:10px;
+    box-shadow:0 0 0 1px rgba(0,255,102,0.05), 0 0 40px rgba(0,255,102,0.08), 0 20px 60px rgba(0,0,0,0.6);
+    overflow:hidden;
+  }
+
+  .titlebar{
+    display:flex; align-items:center; gap:8px;
+    padding:10px 14px;
+    background:#020403;
+    border-bottom:1px solid var(--border);
+  }
+  .dot{width:10px;height:10px;border-radius:50%;}
+  .dot.r{background:#ff5f56;}
+  .dot.y{background:#ffbd2e;}
+  .dot.g{background:#27c93f;}
+  .titlebar .path{
+    margin-left:10px;
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:.03em;
+  }
+
+  .body{padding:26px 26px 22px;}
+
+  .boot-line{
+    font-size:12px;
+    color:var(--muted);
+    margin:0 0 4px;
+    letter-spacing:.02em;
+  }
+  .boot-line .ok{color:var(--green);}
+
+  h1{
+    font-family:'VT323', monospace;
+    font-size:30px;
+    font-weight:400;
+    letter-spacing:.06em;
+    color:var(--green);
+    text-shadow:0 0 8px rgba(0,255,102,0.6), 0 0 20px rgba(0,255,102,0.25);
+    margin:14px 0 22px;
+  }
+  h1 .cursor{
+    display:inline-block; width:12px; height:22px; background:var(--green);
+    margin-left:6px; vertical-align:middle;
+    animation:blink 1s steps(1) infinite;
+  }
+  @keyframes blink{0%,49%{opacity:1;}50%,100%{opacity:0;}}
+
+  .field-group{margin-bottom:18px;}
+  .field-group > label{
+    display:block;
+    font-size:12px;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.12em;
+    margin-bottom:8px;
+  }
+  .field-group > label::before{content:'> ';color:var(--green);}
+
+  .time-input{
+    display:flex; align-items:center; gap:8px;
+    background:#000;
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:10px 12px;
+  }
+  .time-input:focus-within{border-color:var(--green); box-shadow:0 0 12px rgba(0,255,102,0.25);}
+  .time-input input[type=number]{
+    background:transparent; border:none; outline:none;
+    color:var(--green-pale);
+    font-family:'Share Tech Mono', monospace;
+    font-size:20px;
+    width:44px;
+    text-align:center;
+  }
+  .time-input input[type=number]::-webkit-outer-spin-button,
+  .time-input input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  .time-input .colon{color:var(--green); font-size:20px;}
+
+  .meridiem{
+    margin-left:auto;
+    display:flex; background:#0b120d; border:1px solid var(--border); border-radius:6px; overflow:hidden;
+  }
+  .meridiem button{
+    background:transparent; border:none; color:var(--muted);
+    font-family:'Share Tech Mono', monospace; font-size:12px; letter-spacing:.06em;
+    padding:8px 12px; cursor:pointer; transition:all .15s;
+  }
+  .meridiem button.active{background:var(--green-dim); color:var(--green);}
+
+  .exec-btn{
+    width:100%;
+    background:transparent;
+    border:1px solid var(--green);
+    color:var(--green);
+    font-family:'Share Tech Mono', monospace;
+    font-size:14px;
+    letter-spacing:.15em;
+    text-transform:uppercase;
+    padding:13px;
+    border-radius:6px;
+    cursor:pointer;
+    margin-top:6px;
+    transition:all .15s;
+    position:relative;
+  }
+  .exec-btn:hover{background:rgba(0,255,102,0.08); box-shadow:0 0 16px rgba(0,255,102,0.3);}
+  .exec-btn:active{transform:scale(.99);}
+
+  .output{
+    margin-top:22px;
+    border-top:1px dashed var(--border);
+    padding-top:20px;
+    min-height:96px;
+  }
+  .status-line{
+    font-size:12px;
+    color:var(--muted);
+    margin-bottom:10px;
+    opacity:0;
+    transition:opacity .2s;
+  }
+  .status-line.show{opacity:1;}
+  .status-line .ok{color:var(--green);}
+  .status-line .warn{color:var(--cyan);}
+
+  .result{
+    font-family:'VT323', monospace;
+    font-size:44px;
+    color:var(--green);
+    text-shadow:0 0 10px rgba(0,255,102,0.55), 0 0 28px rgba(0,255,102,0.2);
+    letter-spacing:.03em;
+    opacity:0;
+    transform:translateY(6px);
+    transition:all .3s ease;
+  }
+  .result.show{opacity:1; transform:translateY(0);}
+  .result .unit{font-size:20px; color:var(--green-pale); margin-right:16px;}
+
+  .meta{
+    margin-top:10px;
+    font-size:12px;
+    color:var(--muted);
+    display:flex; gap:18px; flex-wrap:wrap;
+    opacity:0;
+    transition:opacity .3s ease .1s;
+  }
+  .meta.show{opacity:1;}
+  .meta b{color:var(--cyan); font-weight:400;}
+
+  .footer-note{
+    margin-top:20px;
+    font-size:10px;
+    color:#2e4a37;
+    letter-spacing:.05em;
+  }
+
+  ::selection{background:var(--green); color:#000;}
+</style>
+</head>
+<body>
+
+<canvas id="rain"></canvas>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<div class="terminal">
+  <div class="titlebar">
+    <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+    <div class="path">root@darkweb:~/time_breach</div>
+  </div>
+
+  <div class="body">
+    <p class="boot-line">[<span class="ok">OK</span>] clock module initialized...</p>
+    <p class="boot-line">[<span class="ok">OK</span>] awaiting time coordinates...</p>
+
+    <h1>TIME_BREACH<span class="cursor"></span></h1>
+
+    <div class="field-group">
+      <label>Start Time</label>
+      <div class="time-input">
+        <input type="number" id="startH" min="1" max="12" placeholder="09">
+        <span class="colon">:</span>
+        <input type="number" id="startM" min="0" max="59" placeholder="11">
+        <div class="meridiem" data-target="start">
+          <button data-val="AM" class="active">AM</button>
+          <button data-val="PM">PM</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>End Time</label>
+      <div class="time-input">
+        <input type="number" id="endH" min="1" max="12" placeholder="07">
+        <span class="colon">:</span>
+        <input type="number" id="endM" min="0" max="59" placeholder="16">
+        <div class="meridiem" data-target="end">
+          <button data-val="AM">AM</button>
+          <button data-val="PM" class="active">PM</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="exec-btn" id="execBtn">Execute // Calculate Delta</button>
+
+    <div class="output">
+      <p class="status-line" id="statusLine">[<span class="ok">✓</span>] time delta computed</p>
+      <div class="result" id="result"><span class="unit">Total Time —</span></div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <p class="footer-note">// duration engine v1.0 — no data leaves this terminal</p>
+  </div>
+</div>
+
+<script>
+  // meridiem toggles
+  document.querySelectorAll('.meridiem').forEach(group=>{
+    group.querySelectorAll('button').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        group.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+  });
+
+  function getMeridiem(target){
+    return document.querySelector(`.meridiem[data-target="${target}"] button.active`).dataset.val;
+  }
+
+  function to24(h, m, meridiem){
+    h = h % 12;
+    if(meridiem === 'PM') h += 12;
+    return h*60 + m;
+  }
+
+  const statusLine = document.getElementById('statusLine');
+  const resultEl = document.getElementById('result');
+  const metaEl = document.getElementById('meta');
+
+  document.getElementById('execBtn').addEventListener('click', ()=>{
+    const sH = parseInt(document.getElementById('startH').value) || 0;
+    const sM = parseInt(document.getElementById('startM').value) || 0;
+    const eH = parseInt(document.getElementById('endH').value) || 0;
+    const eM = parseInt(document.getElementById('endM').value) || 0;
+
+    if(sH < 1 || sH > 12 || eH < 1 || eH > 12){
+      showError('invalid hour range — expected 1–12');
+      return;
+    }
+
+    const startMin = to24(sH, sM, getMeridiem('start'));
+    let endMin = to24(eH, eM, getMeridiem('end'));
+
+    let overnight = false;
+    if(endMin < startMin){
+      endMin += 24*60;
+      overnight = true;
+    }
+
+    const diff = endMin - startMin;
+    const hours = Math.floor(diff/60);
+    const mins = diff%60;
+
+    resultEl.classList.remove('show');
+    statusLine.classList.remove('show');
+    metaEl.classList.remove('show');
+
+    void resultEl.offsetWidth; // reflow to restart transition
+
+    resultEl.innerHTML = `<span class="unit">Total Time —</span>${String(hours).padStart(2,'0')}h ${String(mins).padStart(2,'0')}m`;
+
+    let metaText = `<span>total minutes: <b>${diff}</b></span>`;
+    if(overnight){
+      metaText += `<span class="warn">[!] rollover detected — end time crosses midnight</span>`;
+    }
+    metaEl.innerHTML = metaText;
+
+    statusLine.innerHTML = `[<span class="ok">✓</span>] time delta computed`;
+
+    requestAnimationFrame(()=>{
+      statusLine.classList.add('show');
+      resultEl.classList.add('show');
+      metaEl.classList.add('show');
+    });
+  });
+
+  function showError(msg){
+    resultEl.classList.remove('show');
+    metaEl.classList.remove('show');
+    statusLine.innerHTML = `[<span style="color:var(--red)">✗</span>] error — ${msg}`;
+    statusLine.classList.add('show');
+  }
+
+  // Matrix rain background
+  const canvas = document.getElementById('rain');
+  const ctx = canvas.getContext('2d');
+  let w, h, columns, drops;
+  const chars = 'アイウエオカキクケコサシスセソ0123456789ABCDEF';
+
+  function resize(){
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+    columns = Math.floor(w/16);
+    drops = new Array(columns).fill(1);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function draw(){
+    ctx.fillStyle = 'rgba(4,6,5,0.08)';
+    ctx.fillRect(0,0,w,h);
+    ctx.fillStyle = '#00ff66';
+    ctx.font = '14px monospace';
+    for(let i=0;i<drops.length;i++){
+      const text = chars[Math.floor(Math.random()*chars.length)];
+      ctx.fillText(text, i*16, drops[i]*16);
+      if(drops[i]*16 > h && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+  setInterval(draw, 50);
+</script>
+</body>
+</html>
